@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 550" width="100%" height="100%">
+  <defs>
+    <linearGradient id="cert-web-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="50%" stop-color="#020617"/>
+      <stop offset="100%" stop-color="#042f2e"/>
+    </linearGradient>
+    <linearGradient id="teal-border" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#2dd4bf"/>
+      <stop offset="50%" stop-color="#06b6d4"/>
+      <stop offset="100%" stop-color="#3b82f6"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="800" height="550" fill="url(#cert-web-bg)" rx="16"/>
+  
+  <rect x="25" y="25" width="750" height="500" rx="12" fill="none" stroke="url(#teal-border)" stroke-width="2" stroke-dasharray="8,4"/>
+  <rect x="35" y="35" width="730" height="480" rx="8" fill="none" stroke="#334155" stroke-width="1"/>
+
+  <circle cx="400" cy="115" r="42" fill="#1e293b" stroke="#2dd4bf" stroke-width="2.5"/>
+  <text x="400" y="125" fill="#2dd4bf" font-size="34" text-anchor="middle">⚡</text>
+
+  <text x="400" y="195" fill="#94a3b8" font-family="system-ui, sans-serif" font-size="14" letter-spacing="4" text-anchor="middle" font-weight="600">CERTIFICATE OF ACHIEVEMENT</text>
+  <text x="400" y="240" fill="#f8fafc" font-family="system-ui, sans-serif" font-size="24" font-weight="bold" text-anchor="middle">Modern Full-Stack Web Development Foundations</text>
+
+  <text x="400" y="285" fill="#94a3b8" font-family="system-ui, sans-serif" font-size="14" text-anchor="middle">This certifies that</text>
+  <text x="400" y="330" fill="#2dd4bf" font-family="system-ui, sans-serif" font-size="30" font-weight="bold" text-anchor="middle">Ritik Kumar</text>
+  
+  <text x="400" y="375" fill="#cbd5e1" font-family="system-ui, sans-serif" font-size="13" text-anchor="middle">has successfully mastered foundational principles of modern Web Architecture, JavaScript, React components, Next.js, and Tailwind CSS.</text>
+
+  <line x1="250" y1="425" x2="550" y2="425" stroke="#334155" stroke-width="1"/>
+
+  <text x="180" y="475" fill="#64748b" font-family="system-ui" font-size="12" text-anchor="middle">ISSUED: 2024</text>
+  <text x="400" y="475" fill="#10b981" font-family="system-ui" font-size="12" font-weight="600" text-anchor="middle">✓ VERIFIED CREDENTIAL</text>
+  <text x="620" y="475" fill="#64748b" font-family="system-ui" font-size="12" text-anchor="middle">Web Dev Institute</text>
+</svg>
