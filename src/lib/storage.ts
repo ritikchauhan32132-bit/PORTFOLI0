@@ -6,12 +6,9 @@ import {
   ContactMessage,
 } from "@/data/portfolioData";
 import { supabase, isSupabaseConfigured } from "@/data/supabaseClient";
+import { SupabaseClient } from "@supabase/supabase-js";
 
-const MESSAGES_KEY = "ritik_portfolio_messages";
-const PROJECTS_KEY = "ritik_portfolio_projects";
-const CERTS_KEY = "ritik_portfolio_certificates";
-
-// In-memory fallback for server-side execution
+// In-memory fallback for server-side execution when Supabase is not configured
 const memoryStore = {
   messages: [] as ContactMessage[],
   projects: [...INITIAL_PROJECTS] as Project[],
@@ -20,11 +17,11 @@ const memoryStore = {
 
 // --- Contact Messages ---
 
-export async function saveContactMessage(data: {
-  name: string;
-  email: string;
-  message: string;
-}): Promise<{ success: boolean; id?: string; error?: string }> {
+export async function saveContactMessage(
+  data: { name: string; email: string; message: string },
+  client?: SupabaseClient
+): Promise<{ success: boolean; id?: string; error?: string }> {
+  const dbClient = client || supabase;
   const newMessage: ContactMessage = {
     id: `msg-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
     name: data.name.trim(),
@@ -34,9 +31,9 @@ export async function saveContactMessage(data: {
     isRead: false,
   };
 
-  if (isSupabaseConfigured && supabase) {
+  if (isSupabaseConfigured && dbClient) {
     try {
-      const { data: inserted, error } = await supabase
+      const { data: inserted, error } = await dbClient
         .from("contact_messages")
         .insert([
           {
@@ -50,42 +47,33 @@ export async function saveContactMessage(data: {
         .single();
 
       if (error) {
-        console.warn("Supabase insert error, saving to local fallback:", error);
+        console.error("Supabase message insert error:", error.message);
+        return { success: false, error: "Failed to submit message." };
       } else if (inserted) {
         return { success: true, id: inserted.id };
       }
     } catch (err) {
-      console.warn("Supabase connection exception:", err);
+      console.error("Supabase message connection error:", err);
+      return { success: false, error: "Failed to submit message." };
     }
   }
 
-  // Fallback storage
-  if (typeof window !== "undefined") {
-    try {
-      const raw = localStorage.getItem(MESSAGES_KEY);
-      const list: ContactMessage[] = raw ? JSON.parse(raw) : [];
-      list.unshift(newMessage);
-      localStorage.setItem(MESSAGES_KEY, JSON.stringify(list));
-    } catch (e) {
-      console.error("Local storage error:", e);
-    }
-  } else {
-    memoryStore.messages.unshift(newMessage);
-  }
-
+  // Fallback in-memory storage for unconfigured state
+  memoryStore.messages.unshift(newMessage);
   return { success: true, id: newMessage.id };
 }
 
-export async function getContactMessages(): Promise<ContactMessage[]> {
-  if (isSupabaseConfigured && supabase) {
+export async function getContactMessages(client?: SupabaseClient): Promise<ContactMessage[]> {
+  const dbClient = client || supabase;
+  if (isSupabaseConfigured && dbClient) {
     try {
-      const { data, error } = await supabase
+      const { data, error } = await dbClient
         .from("contact_messages")
         .select("*")
         .order("created_at", { ascending: false });
 
       if (!error && data) {
-        return data.map((item: any) => ({
+        return data.map((item: { id: string; name: string; email: string; message: string; created_at: string; is_read?: boolean }) => ({
           id: item.id,
           name: item.name,
           email: item.email,
@@ -95,48 +83,23 @@ export async function getContactMessages(): Promise<ContactMessage[]> {
         }));
       }
     } catch (err) {
-      console.warn("Supabase fetch error, using local fallback:", err);
-    }
-  }
-
-  if (typeof window !== "undefined") {
-    try {
-      const raw = localStorage.getItem(MESSAGES_KEY);
-      if (raw) {
-        return JSON.parse(raw);
-      }
-    } catch (e) {
-      console.error("Error reading messages from localStorage:", e);
+      console.error("Supabase fetch messages error:", err);
     }
   }
 
   return memoryStore.messages;
 }
 
-export async function markMessageRead(id: string): Promise<boolean> {
-  if (isSupabaseConfigured && supabase) {
+export async function markMessageRead(id: string, client?: SupabaseClient): Promise<boolean> {
+  const dbClient = client || supabase;
+  if (isSupabaseConfigured && dbClient) {
     try {
-      await supabase
+      await dbClient
         .from("contact_messages")
         .update({ is_read: true })
         .eq("id", id);
     } catch (err) {
-      console.warn("Supabase update error:", err);
-    }
-  }
-
-  if (typeof window !== "undefined") {
-    try {
-      const raw = localStorage.getItem(MESSAGES_KEY);
-      if (raw) {
-        const list: ContactMessage[] = JSON.parse(raw);
-        const updated = list.map((m) =>
-          m.id === id ? { ...m, isRead: true } : m
-        );
-        localStorage.setItem(MESSAGES_KEY, JSON.stringify(updated));
-      }
-    } catch (e) {
-      console.error("Error updating message in localStorage:", e);
+      console.error("Supabase mark message read error:", err);
     }
   }
 
@@ -146,25 +109,13 @@ export async function markMessageRead(id: string): Promise<boolean> {
   return true;
 }
 
-export async function deleteContactMessage(id: string): Promise<boolean> {
-  if (isSupabaseConfigured && supabase) {
+export async function deleteContactMessage(id: string, client?: SupabaseClient): Promise<boolean> {
+  const dbClient = client || supabase;
+  if (isSupabaseConfigured && dbClient) {
     try {
-      await supabase.from("contact_messages").delete().eq("id", id);
+      await dbClient.from("contact_messages").delete().eq("id", id);
     } catch (err) {
-      console.warn("Supabase delete error:", err);
-    }
-  }
-
-  if (typeof window !== "undefined") {
-    try {
-      const raw = localStorage.getItem(MESSAGES_KEY);
-      if (raw) {
-        const list: ContactMessage[] = JSON.parse(raw);
-        const filtered = list.filter((m) => m.id !== id);
-        localStorage.setItem(MESSAGES_KEY, JSON.stringify(filtered));
-      }
-    } catch (e) {
-      console.error("Error deleting message from localStorage:", e);
+      console.error("Supabase delete message error:", err);
     }
   }
 
@@ -174,16 +125,17 @@ export async function deleteContactMessage(id: string): Promise<boolean> {
 
 // --- Projects ---
 
-export async function getProjectsList(): Promise<Project[]> {
-  if (isSupabaseConfigured && supabase) {
+export async function getProjectsList(client?: SupabaseClient): Promise<Project[]> {
+  const dbClient = client || supabase;
+  if (isSupabaseConfigured && dbClient) {
     try {
-      const { data, error } = await supabase
+      const { data, error } = await dbClient
         .from("projects")
         .select("*")
         .order("created_at", { ascending: false });
 
       if (!error && data && data.length > 0) {
-        return data.map((item: any) => ({
+        return data.map((item: { id: string; title: string; tagline?: string; description: string; category: Project["category"]; tags?: string[]; github_url?: string; live_url?: string; image?: string; featured?: boolean; highlights?: string[]; metrics?: string }) => ({
           id: item.id,
           title: item.title,
           tagline: item.tagline || "",
@@ -199,29 +151,18 @@ export async function getProjectsList(): Promise<Project[]> {
         }));
       }
     } catch (err) {
-      console.warn("Supabase fetch projects error:", err);
-    }
-  }
-
-  if (typeof window !== "undefined") {
-    try {
-      const raw = localStorage.getItem(PROJECTS_KEY);
-      if (raw) {
-        return JSON.parse(raw);
-      }
-      localStorage.setItem(PROJECTS_KEY, JSON.stringify(INITIAL_PROJECTS));
-    } catch (e) {
-      console.error("Error accessing localStorage for projects:", e);
+      console.error("Supabase fetch projects error:", err);
     }
   }
 
   return memoryStore.projects;
 }
 
-export async function saveProjectItem(project: Project): Promise<boolean> {
-  if (isSupabaseConfigured && supabase) {
+export async function saveProjectItem(project: Project, client?: SupabaseClient): Promise<boolean> {
+  const dbClient = client || supabase;
+  if (isSupabaseConfigured && dbClient) {
     try {
-      await supabase.from("projects").upsert([
+      const { error } = await dbClient.from("projects").upsert([
         {
           id: project.id,
           title: project.title,
@@ -237,24 +178,11 @@ export async function saveProjectItem(project: Project): Promise<boolean> {
           metrics: project.metrics,
         },
       ]);
-    } catch (err) {
-      console.warn("Supabase upsert project error:", err);
-    }
-  }
-
-  if (typeof window !== "undefined") {
-    try {
-      const raw = localStorage.getItem(PROJECTS_KEY);
-      const list: Project[] = raw ? JSON.parse(raw) : [...INITIAL_PROJECTS];
-      const index = list.findIndex((p) => p.id === project.id);
-      if (index >= 0) {
-        list[index] = project;
-      } else {
-        list.unshift(project);
+      if (error) {
+        console.error("Supabase upsert project error:", error.message);
       }
-      localStorage.setItem(PROJECTS_KEY, JSON.stringify(list));
-    } catch (e) {
-      console.error("Error saving project to localStorage:", e);
+    } catch (err) {
+      console.error("Supabase upsert project exception:", err);
     }
   }
 
@@ -267,25 +195,16 @@ export async function saveProjectItem(project: Project): Promise<boolean> {
   return true;
 }
 
-export async function deleteProjectItem(id: string): Promise<boolean> {
-  if (isSupabaseConfigured && supabase) {
+export async function deleteProjectItem(id: string, client?: SupabaseClient): Promise<boolean> {
+  const dbClient = client || supabase;
+  if (isSupabaseConfigured && dbClient) {
     try {
-      await supabase.from("projects").delete().eq("id", id);
-    } catch (err) {
-      console.warn("Supabase delete project error:", err);
-    }
-  }
-
-  if (typeof window !== "undefined") {
-    try {
-      const raw = localStorage.getItem(PROJECTS_KEY);
-      if (raw) {
-        const list: Project[] = JSON.parse(raw);
-        const filtered = list.filter((p) => p.id !== id);
-        localStorage.setItem(PROJECTS_KEY, JSON.stringify(filtered));
+      const { error } = await dbClient.from("projects").delete().eq("id", id);
+      if (error) {
+        console.error("Supabase delete project error:", error.message);
       }
-    } catch (e) {
-      console.error("Error deleting project from localStorage:", e);
+    } catch (err) {
+      console.error("Supabase delete project exception:", err);
     }
   }
 
@@ -295,16 +214,17 @@ export async function deleteProjectItem(id: string): Promise<boolean> {
 
 // --- Certificates ---
 
-export async function getCertificatesList(): Promise<Certificate[]> {
-  if (isSupabaseConfigured && supabase) {
+export async function getCertificatesList(client?: SupabaseClient): Promise<Certificate[]> {
+  const dbClient = client || supabase;
+  if (isSupabaseConfigured && dbClient) {
     try {
-      const { data, error } = await supabase
+      const { data, error } = await dbClient
         .from("certificates")
         .select("*")
         .order("created_at", { ascending: false });
 
       if (!error && data && data.length > 0) {
-        return data.map((item: any) => ({
+        return data.map((item: { id: string; title: string; organization: string; issue_date?: string; credential_url?: string; image?: string; skills?: string[] }) => ({
           id: item.id,
           title: item.title,
           organization: item.organization,
@@ -315,19 +235,7 @@ export async function getCertificatesList(): Promise<Certificate[]> {
         }));
       }
     } catch (err) {
-      console.warn("Supabase fetch certs error:", err);
-    }
-  }
-
-  if (typeof window !== "undefined") {
-    try {
-      const raw = localStorage.getItem(CERTS_KEY);
-      if (raw) {
-        return JSON.parse(raw);
-      }
-      localStorage.setItem(CERTS_KEY, JSON.stringify(INITIAL_CERTIFICATES));
-    } catch (e) {
-      console.error("Error reading certificates from localStorage:", e);
+      console.error("Supabase fetch certs error:", err);
     }
   }
 
@@ -335,11 +243,13 @@ export async function getCertificatesList(): Promise<Certificate[]> {
 }
 
 export async function saveCertificateItem(
-  cert: Certificate
+  cert: Certificate,
+  client?: SupabaseClient
 ): Promise<boolean> {
-  if (isSupabaseConfigured && supabase) {
+  const dbClient = client || supabase;
+  if (isSupabaseConfigured && dbClient) {
     try {
-      await supabase.from("certificates").upsert([
+      const { error } = await dbClient.from("certificates").upsert([
         {
           id: cert.id,
           title: cert.title,
@@ -350,26 +260,11 @@ export async function saveCertificateItem(
           skills: cert.skills,
         },
       ]);
-    } catch (err) {
-      console.warn("Supabase upsert cert error:", err);
-    }
-  }
-
-  if (typeof window !== "undefined") {
-    try {
-      const raw = localStorage.getItem(CERTS_KEY);
-      const list: Certificate[] = raw
-        ? JSON.parse(raw)
-        : [...INITIAL_CERTIFICATES];
-      const index = list.findIndex((c) => c.id === cert.id);
-      if (index >= 0) {
-        list[index] = cert;
-      } else {
-        list.unshift(cert);
+      if (error) {
+        console.error("Supabase upsert cert error:", error.message);
       }
-      localStorage.setItem(CERTS_KEY, JSON.stringify(list));
-    } catch (e) {
-      console.error("Error saving certificate to localStorage:", e);
+    } catch (err) {
+      console.error("Supabase upsert cert exception:", err);
     }
   }
 
@@ -382,25 +277,16 @@ export async function saveCertificateItem(
   return true;
 }
 
-export async function deleteCertificateItem(id: string): Promise<boolean> {
-  if (isSupabaseConfigured && supabase) {
+export async function deleteCertificateItem(id: string, client?: SupabaseClient): Promise<boolean> {
+  const dbClient = client || supabase;
+  if (isSupabaseConfigured && dbClient) {
     try {
-      await supabase.from("certificates").delete().eq("id", id);
-    } catch (err) {
-      console.warn("Supabase delete cert error:", err);
-    }
-  }
-
-  if (typeof window !== "undefined") {
-    try {
-      const raw = localStorage.getItem(CERTS_KEY);
-      if (raw) {
-        const list: Certificate[] = JSON.parse(raw);
-        const filtered = list.filter((c) => c.id !== id);
-        localStorage.setItem(CERTS_KEY, JSON.stringify(filtered));
+      const { error } = await dbClient.from("certificates").delete().eq("id", id);
+      if (error) {
+        console.error("Supabase delete cert error:", error.message);
       }
-    } catch (e) {
-      console.error("Error deleting certificate from localStorage:", e);
+    } catch (err) {
+      console.error("Supabase delete cert exception:", err);
     }
   }
 

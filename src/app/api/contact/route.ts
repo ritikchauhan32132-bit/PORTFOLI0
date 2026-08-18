@@ -35,7 +35,7 @@ export async function POST(request: Request) {
       message: "Message received successfully.",
       id: result.id,
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("API contact error:", error);
     return NextResponse.json(
       { error: "Internal server error processing contact submission." },

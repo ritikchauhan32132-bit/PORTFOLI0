@@ -7,7 +7,8 @@ export const isSupabaseConfigured = Boolean(
   supabaseUrl &&
     supabaseAnonKey &&
     supabaseUrl.startsWith("http") &&
-    !supabaseUrl.includes("your-supabase-project-id")
+    !supabaseUrl.includes("your-supabase-project-id") &&
+    !supabaseAnonKey.includes("your-anon-key-here")
 );
 
 export const supabase = isSupabaseConfigured

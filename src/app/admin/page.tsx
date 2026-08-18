@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { createClient } from "@/lib/supabase/client";
 import {
   ShieldCheck,
   Mail,
@@ -15,31 +16,13 @@ import {
   LogOut,
   Home,
   Database,
-  ExternalLink,
-  Eye,
   X,
-  Save,
-  Clock,
-  Sparkles,
 } from "lucide-react";
 import {
   Project,
   Certificate,
   ContactMessage,
-  INITIAL_PROJECTS,
-  INITIAL_CERTIFICATES,
 } from "@/data/portfolioData";
-import {
-  getContactMessages,
-  markMessageRead,
-  deleteContactMessage,
-  getProjectsList,
-  saveProjectItem,
-  deleteProjectItem,
-  getCertificatesList,
-  saveCertificateItem,
-  deleteCertificateItem,
-} from "@/lib/storage";
 import { isSupabaseConfigured } from "@/data/supabaseClient";
 
 export default function AdminDashboardPage() {
@@ -77,51 +60,99 @@ export default function AdminDashboardPage() {
     image: "/images/certificates/cert_python.svg",
   });
 
-  // Auth verification
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      const auth = localStorage.getItem("ritik_portfolio_admin_auth");
-      if (auth === "true") {
-        setIsAuthenticated(true);
-        loadAllData();
-      } else {
-        router.push("/admin/login");
-      }
-    }
-  }, [router]);
-
   const loadAllData = async () => {
     setLoading(true);
-    const [msgs, projs, certs] = await Promise.all([
-      getContactMessages(),
-      getProjectsList(),
-      getCertificatesList(),
-    ]);
-    setMessages(msgs || []);
-    setProjects(projs || []);
-    setCertificates(certs || []);
-    setLoading(false);
+    try {
+      const [msgsRes, projsRes, certsRes] = await Promise.all([
+        fetch("/api/admin/messages"),
+        fetch("/api/admin/projects"),
+        fetch("/api/admin/certificates"),
+      ]);
+
+      if (msgsRes.ok) {
+        const data = await msgsRes.json();
+        setMessages(data.messages || []);
+      }
+      if (projsRes.ok) {
+        const data = await projsRes.json();
+        setProjects(data.projects || []);
+      }
+      if (certsRes.ok) {
+        const data = await certsRes.json();
+        setCertificates(data.certificates || []);
+      }
+    } catch (err) {
+      console.error("Error loading dashboard data:", err);
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const handleLogout = () => {
-    if (typeof window !== "undefined") {
-      localStorage.removeItem("ritik_portfolio_admin_auth");
+  // Auth verification on mount
+  useEffect(() => {
+    async function checkAuth() {
+      try {
+        const res = await fetch("/api/admin/auth/check");
+        if (res.ok) {
+          const data = await res.json();
+          if (data.authenticated) {
+            setIsAuthenticated(true);
+            loadAllData();
+            return;
+          }
+        }
+      } catch {
+        // Auth check failed
+      }
+      setIsAuthenticated(false);
+      router.push("/admin/login");
+    }
+
+    checkAuth();
+  }, [router]);
+
+  const handleLogout = async () => {
+    try {
+      const supabase = createClient();
+      await supabase.auth.signOut();
+      await fetch("/api/admin/auth/logout", { method: "POST" });
+    } catch {
+      // Ignore logout fetch error
     }
     router.push("/admin/login");
+    router.refresh();
   };
 
   // Message handlers
   const handleMarkRead = async (id: string) => {
-    await markMessageRead(id);
-    setMessages((prev) =>
-      prev.map((m) => (m.id === id ? { ...m, isRead: true } : m))
-    );
+    try {
+      const res = await fetch("/api/admin/messages", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, action: "markRead" }),
+      });
+      if (res.ok) {
+        setMessages((prev) =>
+          prev.map((m) => (m.id === id ? { ...m, isRead: true } : m))
+        );
+      }
+    } catch (err) {
+      console.error("Error marking message read:", err);
+    }
   };
 
   const handleDeleteMsg = async (id: string) => {
     if (!confirm("Are you sure you want to delete this message?")) return;
-    await deleteContactMessage(id);
-    setMessages((prev) => prev.filter((m) => m.id !== id));
+    try {
+      const res = await fetch(`/api/admin/messages?id=${encodeURIComponent(id)}`, {
+        method: "DELETE",
+      });
+      if (res.ok) {
+        setMessages((prev) => prev.filter((m) => m.id !== id));
+      }
+    } catch (err) {
+      console.error("Error deleting message:", err);
+    }
   };
 
   // Project handlers
@@ -137,7 +168,7 @@ export default function AdminDashboardPage() {
       title: projectForm.title || "",
       tagline: projectForm.tagline || "",
       description: projectForm.description || "",
-      category: (projectForm.category as any) || "data-science",
+      category: (projectForm.category as Project["category"]) || "data-science",
       tags: Array.isArray(projectForm.tags)
         ? projectForm.tags
         : String(projectForm.tags).split(",").map((s) => s.trim()),
@@ -152,16 +183,37 @@ export default function AdminDashboardPage() {
       metrics: projectForm.metrics || "",
     };
 
-    await saveProjectItem(projToSave);
-    setIsAddingProject(false);
-    setEditingProject(null);
-    loadAllData();
+    try {
+      const res = await fetch("/api/admin/projects", {
+        method: editingProject ? "PUT" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(projToSave),
+      });
+
+      if (res.ok) {
+        setIsAddingProject(false);
+        setEditingProject(null);
+        loadAllData();
+      } else {
+        alert("Failed to save project.");
+      }
+    } catch (err) {
+      console.error("Error saving project:", err);
+    }
   };
 
   const handleDeleteProj = async (id: string) => {
     if (!confirm("Are you sure you want to delete this project?")) return;
-    await deleteProjectItem(id);
-    setProjects((prev) => prev.filter((p) => p.id !== id));
+    try {
+      const res = await fetch(`/api/admin/projects?id=${encodeURIComponent(id)}`, {
+        method: "DELETE",
+      });
+      if (res.ok) {
+        setProjects((prev) => prev.filter((p) => p.id !== id));
+      }
+    } catch (err) {
+      console.error("Error deleting project:", err);
+    }
   };
 
   // Certificate handlers
@@ -184,23 +236,48 @@ export default function AdminDashboardPage() {
         : String(certForm.skills).split(",").map((s) => s.trim()),
     };
 
-    await saveCertificateItem(certToSave);
-    setIsAddingCert(false);
-    loadAllData();
+    try {
+      const res = await fetch("/api/admin/certificates", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(certToSave),
+      });
+
+      if (res.ok) {
+        setIsAddingCert(false);
+        loadAllData();
+      } else {
+        alert("Failed to save certificate.");
+      }
+    } catch (err) {
+      console.error("Error saving certificate:", err);
+    }
   };
 
   const handleDeleteCert = async (id: string) => {
     if (!confirm("Are you sure you want to delete this certificate?")) return;
-    await deleteCertificateItem(id);
-    setCertificates((prev) => prev.filter((c) => c.id !== id));
+    try {
+      const res = await fetch(`/api/admin/certificates?id=${encodeURIComponent(id)}`, {
+        method: "DELETE",
+      });
+      if (res.ok) {
+        setCertificates((prev) => prev.filter((c) => c.id !== id));
+      }
+    } catch (err) {
+      console.error("Error deleting certificate:", err);
+    }
   };
 
-  if (!isAuthenticated) {
+  if (isAuthenticated === null) {
     return (
       <div className="min-h-screen bg-[#030712] flex items-center justify-center text-slate-400 font-mono text-sm">
         Authenticating session...
       </div>
     );
+  }
+
+  if (!isAuthenticated) {
+    return null;
   }
 
   const unreadMessagesCount = messages.filter((m) => !m.isRead).length;
@@ -234,7 +311,7 @@ export default function AdminDashboardPage() {
 
           <button
             onClick={handleLogout}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/30 text-xs font-medium transition-colors"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/30 text-xs font-medium transition-colors cursor-pointer"
           >
             <LogOut className="w-3.5 h-3.5" />
             <span>Logout</span>
@@ -606,7 +683,7 @@ export default function AdminDashboardPage() {
                       <select
                         value={projectForm.category}
                         onChange={(e) =>
-                          setProjectForm({ ...projectForm, category: e.target.value as any })
+                          setProjectForm({ ...projectForm, category: e.target.value as Project["category"] })
                         }
                         className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white"
                       >
@@ -678,7 +755,7 @@ export default function AdminDashboardPage() {
                       </button>
                       <button
                         type="submit"
-                        className="px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-semibold"
+                        className="px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-semibold cursor-pointer"
                       >
                         Save Project
                       </button>
@@ -706,7 +783,7 @@ export default function AdminDashboardPage() {
                   });
                   setIsAddingCert(true);
                 }}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-600 text-white text-xs font-semibold shadow-md shadow-sky-500/20"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-600 text-white text-xs font-semibold shadow-md shadow-sky-500/20 cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
                 <span>Add Certificate</span>
@@ -838,7 +915,7 @@ export default function AdminDashboardPage() {
                       </button>
                       <button
                         type="submit"
-                        className="px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-semibold"
+                        className="px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-semibold cursor-pointer"
                       >
                         Save Certificate
                       </button>

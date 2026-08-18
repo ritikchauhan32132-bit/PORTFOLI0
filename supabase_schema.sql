@@ -1,4 +1,5 @@
--- Supabase Schema for Ritik Kumar's Full-Stack Portfolio
+-- Supabase Schema & Row Level Security Policies for Ritik Kumar's Portfolio
+-- Admin Email: ritikchauhan32132@gmail.com
 
 -- 1. Contact Messages Table
 CREATE TABLE IF NOT EXISTS contact_messages (
@@ -10,30 +11,47 @@ CREATE TABLE IF NOT EXISTS contact_messages (
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 
--- Row Level Security for Contact Messages
+-- Enable RLS on Contact Messages
 ALTER TABLE contact_messages ENABLE ROW LEVEL SECURITY;
 
--- Allow anyone (public/anonymous) to submit a contact message
+-- Drop any existing policies to prevent conflicts
+DROP POLICY IF EXISTS "Allow public insert into contact_messages" ON contact_messages;
+DROP POLICY IF EXISTS "Allow authenticated read contact_messages" ON contact_messages;
+DROP POLICY IF EXISTS "Allow authenticated update contact_messages" ON contact_messages;
+DROP POLICY IF EXISTS "Allow authenticated delete contact_messages" ON contact_messages;
+DROP POLICY IF EXISTS "Allow admin read contact_messages" ON contact_messages;
+DROP POLICY IF EXISTS "Allow admin update contact_messages" ON contact_messages;
+DROP POLICY IF EXISTS "Allow admin delete contact_messages" ON contact_messages;
+
+-- PUBLIC: Anyone can submit a contact message
 CREATE POLICY "Allow public insert into contact_messages"
 ON contact_messages FOR INSERT
 TO anon, authenticated
 WITH CHECK (true);
 
--- Allow authenticated admin users to read and manage messages
-CREATE POLICY "Allow authenticated read contact_messages"
+-- ADMIN ONLY: Only the intended admin account can read contact messages
+CREATE POLICY "Allow admin read contact_messages"
 ON contact_messages FOR SELECT
 TO authenticated
-USING (true);
+USING (
+  (auth.jwt() ->> 'email') = 'ritikchauhan32132@gmail.com'
+);
 
-CREATE POLICY "Allow authenticated update contact_messages"
+-- ADMIN ONLY: Only the intended admin account can update contact messages (mark read)
+CREATE POLICY "Allow admin update contact_messages"
 ON contact_messages FOR UPDATE
 TO authenticated
-USING (true);
+USING (
+  (auth.jwt() ->> 'email') = 'ritikchauhan32132@gmail.com'
+);
 
-CREATE POLICY "Allow authenticated delete contact_messages"
+-- ADMIN ONLY: Only the intended admin account can delete contact messages
+CREATE POLICY "Allow admin delete contact_messages"
 ON contact_messages FOR DELETE
 TO authenticated
-USING (true);
+USING (
+  (auth.jwt() ->> 'email') = 'ritikchauhan32132@gmail.com'
+);
 
 
 -- 2. Projects Table
@@ -53,19 +71,30 @@ CREATE TABLE IF NOT EXISTS projects (
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 
+-- Enable RLS on Projects
 ALTER TABLE projects ENABLE ROW LEVEL SECURITY;
 
--- Allow public to read projects
+-- Drop existing policies
+DROP POLICY IF EXISTS "Allow public read projects" ON projects;
+DROP POLICY IF EXISTS "Allow authenticated manage projects" ON projects;
+DROP POLICY IF EXISTS "Allow admin manage projects" ON projects;
+
+-- PUBLIC: Anyone can read projects
 CREATE POLICY "Allow public read projects"
 ON projects FOR SELECT
 TO anon, authenticated
 USING (true);
 
--- Allow admin to insert/update/delete projects
-CREATE POLICY "Allow authenticated manage projects"
+-- ADMIN ONLY: Only the intended admin account can insert, update, or delete projects
+CREATE POLICY "Allow admin manage projects"
 ON projects FOR ALL
 TO authenticated
-USING (true);
+USING (
+  (auth.jwt() ->> 'email') = 'ritikchauhan32132@gmail.com'
+)
+WITH CHECK (
+  (auth.jwt() ->> 'email') = 'ritikchauhan32132@gmail.com'
+);
 
 
 -- 3. Certificates Table
@@ -80,16 +109,27 @@ CREATE TABLE IF NOT EXISTS certificates (
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 
+-- Enable RLS on Certificates
 ALTER TABLE certificates ENABLE ROW LEVEL SECURITY;
 
--- Allow public to read certificates
+-- Drop existing policies
+DROP POLICY IF EXISTS "Allow public read certificates" ON certificates;
+DROP POLICY IF EXISTS "Allow authenticated manage certificates" ON certificates;
+DROP POLICY IF EXISTS "Allow admin manage certificates" ON certificates;
+
+-- PUBLIC: Anyone can read certificates
 CREATE POLICY "Allow public read certificates"
 ON certificates FOR SELECT
 TO anon, authenticated
 USING (true);
 
--- Allow admin to insert/update/delete certificates
-CREATE POLICY "Allow authenticated manage certificates"
+-- ADMIN ONLY: Only the intended admin account can insert, update, or delete certificates
+CREATE POLICY "Allow admin manage certificates"
 ON certificates FOR ALL
 TO authenticated
-USING (true);
+USING (
+  (auth.jwt() ->> 'email') = 'ritikchauhan32132@gmail.com'
+)
+WITH CHECK (
+  (auth.jwt() ->> 'email') = 'ritikchauhan32132@gmail.com'
+);

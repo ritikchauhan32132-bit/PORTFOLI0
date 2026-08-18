@@ -90,9 +90,10 @@ export function ContactSection() {
         setStatus("error");
         setErrorMessage(result.error || "Failed to send message. Please try again.");
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       setStatus("error");
-      setErrorMessage(err?.message || "An unexpected error occurred.");
+      const message = err instanceof Error ? err.message : "An unexpected error occurred.";
+      setErrorMessage(message);
     }
   };
 
